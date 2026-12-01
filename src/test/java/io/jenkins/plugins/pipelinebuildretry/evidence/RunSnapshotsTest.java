@@ -188,6 +188,16 @@ class RunSnapshotsTest {
     }
 
     @Test
+    void anAnonymousAbortIsNoUserInterruption() throws Exception {
+        WorkflowJob p = job("sleep 60");
+        WorkflowRun r = p.scheduleBuild2(0).waitForStart();
+        j.waitForMessage("Sleeping for", r);
+        r.getExecutor().interrupt(Result.ABORTED, new CauseOfInterruption.UserInterruption("anonymous"));
+        j.assertBuildStatus(Result.ABORTED, j.waitForCompletion(r));
+        assertEquals(List.of(RetryDecision.ANONYMOUS_INTERRUPTION), snap(r).getInterruptionCauses(), "anonymous");
+    }
+
+    @Test
     void timeoutIsATimeoutInterruption() throws Exception {
         RunSnapshot s = snap(run("timeout(time: 1, unit: 'SECONDS') { sleep 30 }", Result.ABORTED));
         assertEquals(List.of(RetryDecision.TIMEOUT_INTERRUPTION), s.getInterruptionCauses(), "timeout");

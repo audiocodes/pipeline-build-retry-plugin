@@ -68,6 +68,36 @@ class RetryDecisionTest {
     }
 
     @Test
+    void anAnonymousAbortIsNoUserAbort() {
+        String anon = RetryDecision.ANONYMOUS_INTERRUPTION;
+        RunSnapshot lost = aborted()
+                .interruptionCauses(List.of(anon))
+                .errorClasses(List.of("hudson.remoting.ChannelClosedException"));
+        Decision d = decide(opts().rerunIfAborted("infra"), lost);
+        assertEquals("infra", d.getAbortKind(), "the agent loss decides");
+        assertTrue(d.isWillRetry(), "retried under 'infra'");
+        assertEquals(
+                "unknown",
+                decide(opts(), aborted().interruptionCauses(List.of(anon))).getAbortKind(),
+                "no other evidence");
+        assertEquals(
+                "user",
+                decide(opts(), aborted().interruptionCauses(List.of(anon, USER)))
+                        .getAbortKind(),
+                "a person still wins");
+        assertFalse(
+                RetryDecision.logScanPlan(
+                                opts().rerunIfAborted("infra"), aborted().interruptionCauses(List.of(anon)))
+                        .isEmpty(),
+                "the log is scanned for agent loss");
+        assertTrue(
+                RetryDecision.logScanPlan(
+                                opts().rerunIfAborted("infra"), aborted().interruptionCauses(List.of(USER)))
+                        .isEmpty(),
+                "a user abort needs no scan");
+    }
+
+    @Test
     void abortKinds() {
         Decision a0 = decide(opts(), aborted());
         assertEquals("aborted-unknown-not-enabled", a0.getReason(), "ABORTED never retries by default");

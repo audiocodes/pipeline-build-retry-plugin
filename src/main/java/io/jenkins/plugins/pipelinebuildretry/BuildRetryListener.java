@@ -117,6 +117,13 @@ public class BuildRetryListener extends RunListener<WorkflowRun> {
                 record(run, d, snapshot, "dry-run", 0L);
                 return;
             }
+            Copy copy = requeuedElsewhere(run);
+            if (copy != null) {
+                log.println(PREFIX + "this build was already re-queued by another plugin (" + copy.describe()
+                        + "); the copy carries on");
+                record(run, d, snapshot, "requeued-elsewhere", 0L, copy);
+                return;
+            }
             record(run, d, snapshot, "no-retry", 0L);
             return;
         }

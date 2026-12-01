@@ -6,6 +6,7 @@ import hudson.Launcher;
 import hudson.model.Computer;
 import hudson.model.Node;
 import hudson.model.Result;
+import hudson.security.ACL;
 import io.jenkins.plugins.pipelinebuildretry.core.RetryDecision;
 import io.jenkins.plugins.pipelinebuildretry.core.RunSnapshot.ErrorLine;
 import java.util.ArrayList;
@@ -308,8 +309,10 @@ public final class FlowEvidence {
     }
 
     private static String causeName(CauseOfInterruption cause) {
-        if (cause instanceof CauseOfInterruption.UserInterruption) {
-            return RetryDecision.USER_INTERRUPTION;
+        if (cause instanceof CauseOfInterruption.UserInterruption u) {
+            return ACL.ANONYMOUS_USERNAME.equals(u.getUserId())
+                    ? RetryDecision.ANONYMOUS_INTERRUPTION
+                    : RetryDecision.USER_INTERRUPTION;
         }
         if (ClassNames.isA(cause, RetryDecision.TIMEOUT_INTERRUPTION)) {
             return RetryDecision.TIMEOUT_INTERRUPTION;

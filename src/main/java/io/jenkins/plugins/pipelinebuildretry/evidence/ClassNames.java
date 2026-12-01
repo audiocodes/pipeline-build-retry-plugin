@@ -19,6 +19,7 @@ public final class ClassNames {
     public static final String BRANCH_INDEXING_CAUSE = "jenkins.branch.BranchIndexingCause";
     public static final String BRANCH_EVENT_CAUSE = "jenkins.branch.BranchEventCause";
     public static final String OTEL_LOG_STORAGE = "io.jenkins.plugins.opentelemetry.job.log.OtelLogStorage";
+    public static final String LIBRARIES_ACTION = "org.jenkinsci.plugins.workflow.libs.LibrariesAction";
 
     private ClassNames() {}
 

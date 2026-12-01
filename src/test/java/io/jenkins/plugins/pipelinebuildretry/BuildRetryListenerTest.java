@@ -608,6 +608,24 @@ class BuildRetryListenerTest {
     }
 
     @Test
+    void aBuildThatIsNotRetriedNamesTheCopy() throws Exception {
+        WorkflowJob p = job("maxSchedule: 1, delay: fixedDelay(0)", "echo 'started'\nsleep 60");
+        WorkflowRun r =
+                p.scheduleBuild2(0, new CauseAction(new Cause.UserIdCause("a"))).waitForStart();
+        j.waitForMessage("started", r);
+        Queue.Item copy = j.jenkins.getQueue().schedule2(p, 600, r.getActions()).getItem();
+        r.getExecutor().interrupt(Result.ABORTED, new CauseOfInterruption.UserInterruption("alice"));
+        j.waitForCompletion(r);
+        j.assertLogContains("ABORTED/user → no retry (aborted-user-not-enabled)", r);
+        j.assertLogContains(
+                "this build was already re-queued by another plugin (queue item " + copy.getId()
+                        + "); the copy carries on",
+                r);
+        assertEquals("requeued-elsewhere", decided(r).getOutcome(), "outcome");
+        j.jenkins.getQueue().clear();
+    }
+
+    @Test
     void disabledJobIsNotQueued() throws Exception {
         WorkflowJob p = job("maxSchedule: 1, delay: fixedDelay(0)", "echo 'started'\nsleep 2\nerror 'boom'");
         WorkflowRun r = p.scheduleBuild2(0).waitForStart();

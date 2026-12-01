@@ -43,6 +43,10 @@ class FailureFactsTest {
         String timeout = RetryDecision.TIMEOUT_INTERRUPTION;
         assertEquals("user-abort", cls(aborted().interruptionCauses(List.of(timeout, user))), "user beats timeout");
         assertEquals(
+                "timeout",
+                cls(aborted().interruptionCauses(List.of(RetryDecision.ANONYMOUS_INTERRUPTION, timeout))),
+                "an anonymous abort is no user abort");
+        assertEquals(
                 "superseded",
                 cls(aborted().interruptionCauses(List.of(FailureFacts.CANCELLED_CAUSE, timeout))),
                 "abortPrevious beats the timeout it interrupted");

@@ -104,6 +104,7 @@ An ABORTED build retries only when `rerunIfAborted` allows what aborted it. The 
 ```text
 ABORTED build: what aborted it?
   1. a person or the API pressed Stop ......................... user
+     (not `anonymous`, as a cloud plugin's stop on agent loss is)
   2. Gerrit Trigger aborted it for a new patch set
      or an abandoned change, or the upstream build that
      started it with `build` was cancelled .................... superseded
@@ -146,6 +147,29 @@ agent loss
 ```
 
 A step that needs an agent but runs outside any `node` block fails with the same "missing context" error an agent loss can cause. Only the one inside `node` counts as agent loss; outside, it is a script error and the build is judged like any other failure.
+
+Some cloud plugins queue their own copy of the build when they lose the agent, one per busy executor. Each copy brings every action of the old build, including its shared-library record:
+
+```text
+cloud plugin queues a copy of #41 with #41's actions
+(one copy per busy executor of the lost agent)
+  |
+  |-- the job has buildRetry and retries are turned on?
+  |      no  --> every copy runs, and each starts with #41's library
+  |              record: no @Library code loads, "unable to resolve class"
+  |
+  |-- another copy of #41 waits in the queue, runs or has run?
+  |      yes --> this copy is refused; the first copy logs it
+  |              (a copy of that copy is kept: it copies another build)
+  v
+the plugin removes the library record from the queue item
+  |
+  v
+the copy starts, loads its libraries and logs
+"removed the library record copied from an earlier build"
+```
+
+#41 itself is then not retried by the plugin (`requeued-elsewhere`, also when its decision was no retry): only the copy runs.
 
 Recipe: `buildRetry(maxSchedule: 2, rerunIfAborted: 'infra', rerunOnAgentLoss: true)`.
 

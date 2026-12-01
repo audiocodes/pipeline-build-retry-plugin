@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import hudson.model.Cause;
 import hudson.model.CauseAction;
 import hudson.model.Queue;
+import hudson.model.Result;
 import io.jenkins.plugins.pipelinebuildretry.events.RetryEvent;
 import io.jenkins.plugins.pipelinebuildretry.events.RetryEvents;
 import io.jenkins.plugins.pipelinebuildretry.evidence.FailureLine;
@@ -21,6 +22,7 @@ import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
+import jenkins.model.CauseOfInterruption;
 import org.htmlunit.HttpMethod;
 import org.htmlunit.WebRequest;
 import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition;
@@ -458,6 +460,30 @@ class BuildRetryEventsTest {
         assertEquals("requeued-elsewhere", a.get("build_retry.outcome"), "outcome");
         assertEquals(copy.getId(), a.get("build_retry.copy_queue_item_id"), "the copy's queue item");
         assertNull(a.get("build_retry.copy_build_number"), "not started yet");
+        assertEquals(List.of(), named(BuildRetryEvents.CHAIN_ENDED), "the copy ends the chain: " + EVENTS);
+        j.jenkins.getQueue().clear();
+    }
+
+    @Test
+    void aLastRetryNotRetriedLeavesTheChainToTheCopy() throws Exception {
+        BuildRetryGlobalConfiguration.get().setSendEvents(true);
+        WorkflowJob p = job(
+                "maxSchedule: 1, delay: fixedDelay(0)",
+                "if (env.BUILD_RETRY_COUNT == '1') { echo 'started'\nsleep 60 }\nerror 'boom'");
+        j.waitForCompletion(p.scheduleBuild2(0).waitForStart());
+        WorkflowRun retry = null;
+        for (int i = 0; i < 300 && retry == null; i++) {
+            retry = p.getBuildByNumber(2);
+            Thread.sleep(100);
+        }
+        j.waitForMessage("started", retry);
+        Queue.Item copy =
+                j.jenkins.getQueue().schedule2(p, 600, retry.getActions()).getItem();
+        retry.getExecutor().interrupt(Result.ABORTED, new CauseOfInterruption.UserInterruption("alice"));
+        j.waitForCompletion(retry);
+        Map<String, Object> a = decisionOf(2).getAttributes();
+        assertEquals("requeued-elsewhere", a.get("build_retry.outcome"), "outcome");
+        assertEquals(copy.getId(), a.get("build_retry.copy_queue_item_id"), "the copy's queue item");
         assertEquals(List.of(), named(BuildRetryEvents.CHAIN_ENDED), "the copy ends the chain: " + EVENTS);
         j.jenkins.getQueue().clear();
     }

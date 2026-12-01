@@ -11,6 +11,8 @@ public final class RetryDecision {
     public static final String LOG_PREFIX = "[Build Retry] ";
 
     public static final String USER_INTERRUPTION = "jenkins.model.CauseOfInterruption$UserInterruption";
+    // Executor.interrupt() from a thread with no user, as cloud plugins call it on agent loss.
+    public static final String ANONYMOUS_INTERRUPTION = USER_INTERRUPTION + "[anonymous]";
     public static final String TIMEOUT_INTERRUPTION =
             "org.jenkinsci.plugins.workflow.steps.TimeoutStepExecution$ExceededTimeout";
     public static final List<String> SUPERSEDED_INTERRUPTIONS = List.of(
