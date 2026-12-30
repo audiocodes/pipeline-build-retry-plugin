@@ -6,7 +6,7 @@ It acts only on Pipeline jobs, multibranch branch jobs included, and only on job
 
 ## Install
 
-1. Download the `.hpi` file of the latest release from [GitHub releases](https://github.com/audiocodes/pipeline-build-retry-plugin/releases), then upload it in **Manage Jenkins → Plugins → Advanced settings → Deploy Plugin**. It needs Jenkins 2.555.3 or newer. Update the plugins it depends on first: one older than the version this release depends on stops it from loading.
+1. Install **Pipeline Build Retry** in **Manage Jenkins → Plugins → Available plugins**. The plugin manager also updates the plugins it depends on. Until the plugin is in the Jenkins update center, get it from [GitHub releases](https://github.com/audiocodes/pipeline-build-retry-plugin/releases).
 2. Restart Jenkins when the plugin manager asks. Every update of the plugin needs a restart, because Jenkins does not replace a loaded plugin.
 3. Turn it on per job with `buildRetry(…)` ([Quick start](#1-quick-start)). Installing it changes no job.
 

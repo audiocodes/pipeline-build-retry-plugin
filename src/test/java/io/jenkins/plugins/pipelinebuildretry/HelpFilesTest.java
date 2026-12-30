@@ -120,6 +120,31 @@ class HelpFilesTest {
         assertEquals(List.of(), wrong);
     }
 
+    @Test
+    void readmeNamesNoRequiredVersionOrManualInstall() throws IOException {
+        Pattern jenkinsVersion =
+                Pattern.compile("\\bjenkins\\b[^\\n]{0,40}?\\b2\\.\\d{2,3}\\b", Pattern.CASE_INSENSITIVE);
+        Pattern manualInstall = Pattern.compile(
+                "\\b(?:upload|deploy)\\s+(?:the\\s+)?plugin\\b|(?:upload|install|copy|\\bcp\\b)[^\\n]*\\.hpi\\b"
+                        + "|\\.hpi\\b[^\\n]*(?:upload|install|copy)",
+                Pattern.CASE_INSENSITIVE);
+        List<String> found = new ArrayList<>();
+        List<String> lines = Files.readAllLines(Path.of("README.md"));
+        boolean code = false;
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (line.trim().startsWith("```")) {
+                code = !code;
+                continue;
+            }
+            if (manualInstall.matcher(line).find()
+                    || (!code && jenkinsVersion.matcher(line).find())) {
+                found.add("README.md:" + (i + 1));
+            }
+        }
+        assertEquals(List.of(), found, "the hosting checker flags these lines");
+    }
+
     private static void check(Class<?> k, String name, List<String> missing) {
         if (!Files.exists(dir(k).resolve("help-" + name + ".html"))) {
             missing.add(k.getSimpleName() + "." + name);
