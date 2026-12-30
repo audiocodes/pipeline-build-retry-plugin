@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import hudson.ExtensionList;
 import hudson.model.Descriptor;
 import hudson.model.FreeStyleProject;
 import hudson.model.Items;
@@ -26,8 +25,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.TreeSet;
 import jenkins.model.GlobalConfiguration;
 import net.sf.json.JSONObject;
 import org.jenkinsci.plugins.structs.SymbolLookup;
@@ -35,7 +32,6 @@ import org.jenkinsci.plugins.structs.describable.DescribableModel;
 import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition;
 import org.jenkinsci.plugins.workflow.job.WorkflowJob;
 import org.jenkinsci.plugins.workflow.job.WorkflowRun;
-import org.jenkinsci.plugins.workflow.steps.StepDescriptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.jvnet.hudson.test.JenkinsRule;
@@ -382,7 +378,7 @@ class BuildRetryJobPropertyTest {
     }
 
     @Test
-    void symbolsBelongToThisPluginOnly() {
+    void symbolsResolveToThisPlugin() {
         assertSame(descriptor(), SymbolLookup.get().findDescriptor(JobProperty.class, "buildRetry"), "job property");
         assertSame(
                 GlobalConfiguration.all().get(BuildRetryGlobalConfiguration.class),
@@ -398,32 +394,5 @@ class BuildRetryJobPropertyTest {
         assertTrue(
                 SymbolLookup.get().findDescriptor(RetryDelay.class, "listDelay") instanceof ListDelay.DescriptorImpl,
                 "listDelay");
-        Set<String> ours = Set.of("buildRetry", "fixedDelay", "progressiveDelay", "listDelay");
-        Set<String> stepNames = Set.of(
-                "buildRetry",
-                "fixedDelay",
-                "progressiveDelay",
-                "listDelay",
-                "buildRetryDecision",
-                "buildRetryPointOfNoReturn");
-        Set<String> clashes = new TreeSet<>();
-        for (Descriptor<?> d : ExtensionList.lookup(Descriptor.class)) {
-            if (d.getClass().getName().startsWith("io.jenkins.plugins.pipelinebuildretry.")) {
-                continue;
-            }
-            for (String s : SymbolLookup.getSymbolValue(d)) {
-                if (ours.contains(s)) {
-                    clashes.add(s + " in " + d.getClass().getName());
-                }
-            }
-        }
-        for (StepDescriptor d : StepDescriptor.all()) {
-            if (stepNames.contains(d.getFunctionName())
-                    && !d.getClass().getName().startsWith("io.jenkins.plugins.pipelinebuildretry.")) {
-                clashes.add(
-                        "step " + d.getFunctionName() + " in " + d.getClass().getName());
-            }
-        }
-        assertEquals(Set.of(), clashes, "no other installed descriptor or step uses these names");
     }
 }

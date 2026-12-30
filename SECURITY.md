@@ -4,7 +4,7 @@
 
 Do not report security vulnerabilities in public GitHub issues or pull requests.
 
-Report them privately through GitHub private vulnerability reporting: on the [Security tab](https://github.com/audiocodes/pipeline-build-retry-plugin/security) of the repository, choose **Report a vulnerability**.
+Report them to the Jenkins security team, as the [Jenkins security reporting process](https://www.jenkins.io/security/reporting/) describes.
 
 ## Supported versions
 

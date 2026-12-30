@@ -85,6 +85,41 @@ class HelpFilesTest {
         assertEquals(List.of(), missing);
     }
 
+    @Test
+    void everyStepArgumentHasAFormField() throws IOException {
+        List<String> missing = new ArrayList<>();
+        for (Class<?> k : List.of(BuildRetryDecisionStep.class, BuildRetryPointOfNoReturnStep.class)) {
+            Path config = dir(k).resolve("config.jelly");
+            String form = Files.exists(config) ? Files.readString(config) : "";
+            for (var c : k.getConstructors()) {
+                if (c.isAnnotationPresent(DataBoundConstructor.class)) {
+                    for (var p : c.getParameters()) {
+                        if (!form.contains("field=\"" + p.getName() + "\"")) {
+                            missing.add(k.getSimpleName() + "." + p.getName());
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals(List.of(), missing);
+    }
+
+    @Test
+    void pipelineListArgumentsAreNotDescribedAsFormText() throws IOException {
+        List<String> wrong = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(RESOURCES)) {
+            for (Path text : files.filter(p -> p.getFileName().toString().matches("help-.*Text\\.html"))
+                    .toList()) {
+                String name = text.getFileName().toString().replace("Text.html", ".html");
+                String help = Files.readString(text.resolveSibling(name));
+                if (help.contains("per line") || help.contains("separated by commas")) {
+                    wrong.add(RESOURCES.relativize(text.resolveSibling(name)).toString());
+                }
+            }
+        }
+        assertEquals(List.of(), wrong);
+    }
+
     private static void check(Class<?> k, String name, List<String> missing) {
         if (!Files.exists(dir(k).resolve("help-" + name + ".html"))) {
             missing.add(k.getSimpleName() + "." + name);
