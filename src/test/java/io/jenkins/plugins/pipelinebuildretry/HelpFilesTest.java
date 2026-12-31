@@ -12,7 +12,9 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -105,17 +107,29 @@ class HelpFilesTest {
     }
 
     @Test
-    void pipelineListArgumentsAreNotDescribedAsFormText() throws IOException {
+    void listArgumentsHaveOneHelpFileForThePageAndPipeline() throws IOException {
+        Map<Path, String> page = new LinkedHashMap<>();
+        for (String option : List.of(
+                "agentLossPatterns",
+                "agentLossPatternsExtra",
+                "neverRetryPatterns",
+                "dropCauses",
+                "parameterOverrides")) {
+            page.put(dir(BuildRetryJobProperty.class).resolve("help-" + option + ".html"), "per line");
+        }
+        page.put(dir(ListDelay.class).resolve("help-seconds.html"), "separated by commas");
         List<String> wrong = new ArrayList<>();
-        try (Stream<Path> files = Files.walk(RESOURCES)) {
-            for (Path text : files.filter(p -> p.getFileName().toString().matches("help-.*Text\\.html"))
-                    .toList()) {
-                String name = text.getFileName().toString().replace("Text.html", ".html");
-                String help = Files.readString(text.resolveSibling(name));
-                if (help.contains("per line") || help.contains("separated by commas")) {
-                    wrong.add(RESOURCES.relativize(text.resolveSibling(name)).toString());
-                }
+        for (Map.Entry<Path, String> e : page.entrySet()) {
+            String help = Files.readString(e.getKey());
+            if (!help.contains("On the job page, ")
+                    || !help.contains(e.getValue())
+                    || !help.contains("In a Jenkinsfile, ")) {
+                wrong.add(RESOURCES.relativize(e.getKey()).toString());
             }
+        }
+        try (Stream<Path> files = Files.walk(RESOURCES)) {
+            files.filter(p -> p.getFileName().toString().matches("help-.*Text\\.html"))
+                    .forEach(p -> wrong.add(RESOURCES.relativize(p).toString()));
         }
         assertEquals(List.of(), wrong);
     }

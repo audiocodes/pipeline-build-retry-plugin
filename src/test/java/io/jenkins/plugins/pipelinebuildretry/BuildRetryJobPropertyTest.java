@@ -21,20 +21,33 @@ import io.jenkins.plugins.pipelinebuildretry.delay.FixedDelay;
 import io.jenkins.plugins.pipelinebuildretry.delay.ListDelay;
 import io.jenkins.plugins.pipelinebuildretry.delay.ProgressiveDelay;
 import io.jenkins.plugins.pipelinebuildretry.delay.RetryDelay;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import jenkins.model.GlobalConfiguration;
 import net.sf.json.JSONObject;
+import org.htmlunit.WebResponse;
+import org.htmlunit.html.HtmlElement;
+import org.htmlunit.html.HtmlForm;
+import org.htmlunit.html.HtmlInput;
+import org.htmlunit.html.HtmlTextArea;
 import org.jenkinsci.plugins.structs.SymbolLookup;
 import org.jenkinsci.plugins.structs.describable.DescribableModel;
 import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition;
+import org.jenkinsci.plugins.workflow.cps.Snippetizer;
 import org.jenkinsci.plugins.workflow.job.WorkflowJob;
 import org.jenkinsci.plugins.workflow.job.WorkflowRun;
+import org.jenkinsci.plugins.workflow.multibranch.JobPropertyStep;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.jvnet.hudson.test.JenkinsRule;
+import org.jvnet.hudson.test.LogRecorder;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 import org.kohsuke.stapler.Stapler;
 
@@ -258,11 +271,11 @@ class BuildRetryJobPropertyTest {
                 .element("specified", true)
                 .element("maxSchedule", 2)
                 .element("regexpTimeoutMs", " ")
-                .element("agentLossPatternsText", "agent lost\n\n  \r\nchannel closed\r\n")
-                .element("agentLossPatternsExtraText", "")
-                .element("neverRetryPatternsText", "COMPILATION ERROR\n\n  \r\nerror: cannot find symbol\r\n")
-                .element("dropCausesText", "a.B\n")
-                .element("parameterOverridesText", "A=1\nB=x=y\n\nC=\n");
+                .element("agentLossPatterns", "agent lost\n\n  \r\nchannel closed\r\n")
+                .element("agentLossPatternsExtra", "")
+                .element("neverRetryPatterns", "COMPILATION ERROR\n\n  \r\nerror: cannot find symbol\r\n")
+                .element("dropCauses", "a.B\n")
+                .element("parameterOverrides", "A=1\nB=x=y\n\nC=\n");
         BuildRetryJobProperty prop = j.executeOnServer(() -> d.newInstance(Stapler.getCurrentRequest2(), form));
         assertEquals(2, prop.getMaxSchedule(), "plain fields still bind");
         assertNull(prop.getRegexpTimeoutMs(), "blank timeout means the global default");
@@ -283,43 +296,179 @@ class BuildRetryJobPropertyTest {
                 j.executeOnServer(() -> d.newInstance(Stapler.getCurrentRequest2(), unchecked)),
                 "unchecked block means no property");
 
-        JSONObject badOverride = JSONObject.fromObject(form).element("parameterOverridesText", "=1");
+        JSONObject badOverride = JSONObject.fromObject(form).element("parameterOverrides", "=1");
         Descriptor.FormException e1 = assertThrows(
                 Descriptor.FormException.class,
                 () -> j.executeOnServer(() -> d.newInstance(Stapler.getCurrentRequest2(), badOverride)));
         assertEquals("Each line must be NAME=value", e1.getMessage(), "override line error");
 
-        JSONObject badPattern = JSONObject.fromObject(form).element("agentLossPatternsExtraText", "ok\n(oops");
+        JSONObject badPattern = JSONObject.fromObject(form).element("agentLossPatternsExtra", "ok\n(oops");
         Descriptor.FormException e2 = assertThrows(
                 Descriptor.FormException.class,
                 () -> j.executeOnServer(() -> d.newInstance(Stapler.getCurrentRequest2(), badPattern)));
         assertTrue(e2.getMessage().startsWith("buildRetry: agentLossPatternsExtra #2 is not a valid"), e2.getMessage());
         assertFalse(e2.getMessage().contains("(oops"), "the pattern text is never echoed");
 
-        JSONObject badNever = JSONObject.fromObject(form).element("neverRetryPatternsText", "ok\n(SECRET");
+        JSONObject badNever = JSONObject.fromObject(form).element("neverRetryPatterns", "ok\n(SECRET");
         Descriptor.FormException e3 = assertThrows(
                 Descriptor.FormException.class,
                 () -> j.executeOnServer(() -> d.newInstance(Stapler.getCurrentRequest2(), badNever)));
         assertTrue(e3.getMessage().startsWith("buildRetry: neverRetryPatterns #2 is not a valid"), e3.getMessage());
         assertFalse(e3.getMessage().contains("SECRET"), "the pattern text is never echoed");
+
+        JSONObject badDelay = JSONObject.fromObject(form)
+                .element("neverRetryPatterns", "SECRET")
+                .element("delay", new JSONObject().element("stapler-class", "no.Such"));
+        Descriptor.FormException e4 = assertThrows(
+                Descriptor.FormException.class,
+                () -> j.executeOnServer(() -> d.newInstance(Stapler.getCurrentRequest2(), badDelay)));
+        assertEquals("buildRetry: ClassNotFoundException", e4.getMessage(), "other failures name only their type");
+    }
+
+    @Test
+    void pipelineValuesAreConvertedElementByElement() throws Exception {
+        WorkflowJob p = job("""
+                def x = 'disk'
+                properties([buildRetry(neverRetryPatterns: ["${x} full", 'b'], agentLossPatterns: ["${x} gone"],
+                    agentLossPatternsExtra: ["${x} lost"], dropCauses: ["${x}Cause"],
+                    parameterOverrides: [A: "${x}", B: 2], delay: listDelay(['30', 60L, "${90}", 5.0]))])
+                """);
+        j.buildAndAssertSuccess(p);
+        BuildRetryJobProperty prop = p.getProperty(BuildRetryJobProperty.class);
+        assertEquals(List.of("disk full", "b"), prop.getNeverRetryPatterns(), "GString elements become text");
+        assertEquals(List.of("disk gone"), prop.getAgentLossPatterns(), "agentLossPatterns");
+        assertEquals(List.of("disk lost"), prop.getAgentLossPatternsExtra(), "agentLossPatternsExtra");
+        assertEquals(List.of("diskCause"), prop.getDropCauses(), "dropCauses");
+        assertEquals(Map.of("A", "disk", "B", "2"), prop.getParameterOverrides(), "parameterOverrides");
+        assertEquals(
+                new ListDelay(List.of(30, 60, 90, 5)),
+                prop.getDelay(),
+                "numeric text and other numbers become seconds");
+        assertFalse(p.getConfigFile().asString().contains("GString"), "plain strings are stored");
+    }
+
+    @Test
+    void wrongValueTypesFailTheBuildAndSetNothing() throws Exception {
+        Map<String, String> cases = new LinkedHashMap<>();
+        cases.put("neverRetryPatterns: ['ok', 5]", "buildRetry: neverRetryPatterns #2 must be a string");
+        cases.put("agentLossPatterns: 5", "buildRetry: agentLossPatterns must be a list of strings");
+        cases.put("agentLossPatternsExtra: [['x']]", "buildRetry: agentLossPatternsExtra #1 must be a string");
+        cases.put("dropCauses: [true]", "buildRetry: dropCauses #1 must be a string");
+        cases.put("parameterOverrides: ['A']", "buildRetry: parameterOverrides must be a map");
+        cases.put("delay: listDelay([1, 'x'])", "listDelay: seconds #2 is not a whole number of seconds");
+        cases.put("delay: listDelay(5)", "listDelay: seconds must be a non-empty list");
+        for (Map.Entry<String, String> c : cases.entrySet()) {
+            WorkflowJob p = job("properties([buildRetry(" + c.getKey() + ")])");
+            j.assertLogContains(c.getValue(), j.buildAndAssertStatus(Result.FAILURE, p));
+            assertNull(p.getProperty(BuildRetryJobProperty.class), c.getKey() + " sets nothing");
+        }
+    }
+
+    @Test
+    void theSnippetKeepsListsAndTheMap() throws Exception {
+        BuildRetryJobProperty p = new BuildRetryJobProperty();
+        p.setNeverRetryPatterns(List.of("a", "b"));
+        p.setDropCauses(List.of("C"));
+        p.setParameterOverrides(Map.of("A", "1"));
+        p.setDelay(new ListDelay(List.of(5, 6)));
+        assertEquals(
+                "properties([buildRetry(delay: listDelay([5, 6]), dropCauses: ['C'],"
+                        + " neverRetryPatterns: ['a', 'b'], parameterOverrides: [A: '1'])])",
+                Snippetizer.object2Groovy(new JobPropertyStep(List.of(p))));
+    }
+
+    @Test
+    void jobPageShowsEmptyOptionsAsEmptyText() throws Exception {
+        WorkflowJob p = j.createProject(WorkflowJob.class);
+        BuildRetryJobProperty before = new BuildRetryJobProperty();
+        before.setAgentLossPatterns(List.of());
+        before.setDelay(new ListDelay(List.of(7)));
+        p.addProperty(before);
+        try (JenkinsRule.WebClient wc = j.createWebClient()) {
+            HtmlForm form = wc.getPage(p, "configure").getFormByName("config");
+            for (String field : List.of(
+                    "agentLossPatterns",
+                    "agentLossPatternsExtra",
+                    "neverRetryPatterns",
+                    "dropCauses",
+                    "parameterOverrides")) {
+                assertEquals("", form.getTextAreaByName("_." + field).getText(), field);
+            }
+        }
+        j.configRoundtrip(p);
+        assertSameOptions(before, p.getProperty(BuildRetryJobProperty.class));
+    }
+
+    @Test
+    void jobPageKeepsPatternsThatLookLikeJson() throws Exception {
+        WorkflowJob p = j.createProject(WorkflowJob.class);
+        BuildRetryJobProperty before = new BuildRetryJobProperty();
+        before.setDelay(new ListDelay(List.of(7)));
+        before.setNeverRetryPatterns(List.of("[0-9]"));
+        before.setAgentLossPatterns(List.of("null"));
+        before.setAgentLossPatternsExtra(List.of("['x']"));
+        p.addProperty(before);
+        j.configRoundtrip(p);
+        assertSameOptions(before, p.getProperty(BuildRetryJobProperty.class));
+    }
+
+    @Test
+    void jobPageRefusesBadValuesWithoutEchoingThePatterns() throws Exception {
+        Map<String, String> cases = new LinkedHashMap<>();
+        cases.put("neverRetryPatterns=ok\n(b", "buildRetry: neverRetryPatterns #2 is not a valid");
+        cases.put("parameterOverrides==1", "Each line must be NAME=value");
+        cases.put("seconds=1, x", "is not a whole number of seconds");
+        cases.put("regexpForRerun=(b", "buildRetry: regexpForRerun is not a valid");
+        for (Map.Entry<String, String> c : cases.entrySet()) {
+            WorkflowJob p = j.createProject(WorkflowJob.class);
+            BuildRetryJobProperty before = new BuildRetryJobProperty();
+            before.setDelay(new ListDelay(List.of(7)));
+            before.setAgentLossPatternsExtra(List.of("S3CR3T-pattern"));
+            p.addProperty(before);
+            String field = c.getKey().substring(0, c.getKey().indexOf('='));
+            String value = c.getKey().substring(c.getKey().indexOf('=') + 1);
+            try (LogRecorder log = new LogRecorder().record("", Level.INFO).capture(1000);
+                    JenkinsRule.WebClient wc = j.createWebClient().withThrowExceptionOnFailingStatusCode(false)) {
+                HtmlForm form = wc.getPage(p, "configure").getFormByName("config");
+                HtmlElement input = form.getFirstByXPath(".//*[@name='_." + field + "']");
+                if (input instanceof HtmlTextArea area) {
+                    area.setText(value);
+                } else {
+                    ((HtmlInput) input).setValue(value);
+                }
+                WebResponse r = j.submit(form).getWebResponse();
+                String page = r.getContentAsString();
+                assertEquals(400, r.getStatusCode(), field + ": a form error, not a crash");
+                assertTrue(page.contains(c.getValue()), field + ": the page says what is wrong");
+                assertFalse(page.contains("S3CR3T"), field + ": the page shows no pattern");
+                StringWriter logged = new StringWriter();
+                for (LogRecord rec : log.getRecords()) {
+                    logged.append(String.valueOf(rec.getMessage())).append(Arrays.toString(rec.getParameters()));
+                    if (rec.getThrown() != null) {
+                        rec.getThrown().printStackTrace(new PrintWriter(logged));
+                    }
+                }
+                assertFalse(logged.toString().contains("S3CR3T"), field + ": the log shows no pattern");
+            }
+            assertSame(before, p.getProperty(BuildRetryJobProperty.class), field + ": nothing saved");
+        }
     }
 
     @Test
     void theNeverRetryFieldChecksEachLineAndTheCap() throws Exception {
         WorkflowJob p = job("echo 'ok'");
         BuildRetryJobProperty.DescriptorImpl d = descriptor();
-        assertEquals(FormValidation.Kind.OK, d.doCheckNeverRetryPatternsText(p, "COMPILATION ERROR\n\n").kind, "valid");
-        assertEquals(FormValidation.Kind.OK, d.doCheckNeverRetryPatternsText(p, "").kind, "empty");
-        FormValidation bad = d.doCheckNeverRetryPatternsText(p, "ok\n(SECRET");
+        assertEquals(FormValidation.Kind.OK, d.doCheckNeverRetryPatterns(p, "COMPILATION ERROR\n\n").kind, "valid");
+        assertEquals(FormValidation.Kind.OK, d.doCheckNeverRetryPatterns(p, "").kind, "empty");
+        FormValidation bad = d.doCheckNeverRetryPatterns(p, "ok\n(SECRET");
         assertEquals(FormValidation.Kind.ERROR, bad.kind, "bad pattern");
         assertFalse(bad.renderHtml().contains("SECRET"), "the pattern text is never echoed");
-        FormValidation many =
-                d.doCheckNeverRetryPatternsText(p, String.join("\n", java.util.Collections.nCopies(21, "x")));
+        FormValidation many = d.doCheckNeverRetryPatterns(p, String.join("\n", java.util.Collections.nCopies(21, "x")));
         assertEquals(FormValidation.Kind.ERROR, many.kind, "over the cap");
         assertTrue(many.getMessage().contains("at most 20"), many.getMessage());
         assertEquals(
                 FormValidation.Kind.OK,
-                d.doCheckNeverRetryPatternsText(p, String.join("\n", java.util.Collections.nCopies(20, "x"))).kind,
+                d.doCheckNeverRetryPatterns(p, String.join("\n", java.util.Collections.nCopies(20, "x"))).kind,
                 "exactly the cap");
     }
 
@@ -343,6 +492,8 @@ class BuildRetryJobPropertyTest {
         assertEquals(String.join("\n", RetryOptions.DEFAULT_AGENT_LOSS_PATTERNS), p.getAgentLossPatternsText());
         p.setAgentLossPatterns(List.of());
         assertEquals(List.of(), p.getAgentLossPatterns(), "an empty list means none");
+        p.setDropCauses(List.of(new StringBuilder("SomeCause")));
+        assertEquals(List.of("SomeCause"), p.getDropCauses(), "any text element is stored as a plain string");
     }
 
     @Test

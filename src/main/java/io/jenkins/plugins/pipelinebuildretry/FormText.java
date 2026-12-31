@@ -35,6 +35,29 @@ public final class FormText {
         return out;
     }
 
+    /** A list option from job-page text or a Pipeline list; null stays null. */
+    static List<String> strings(String option, Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof String text) {
+            return lines(text);
+        }
+        if (!(value instanceof List<?> list)) {
+            throw new IllegalArgumentException("buildRetry: " + option + " must be a list of strings");
+        }
+        List<String> out = new ArrayList<>();
+        for (Object item : list) {
+            if (item != null && !(item instanceof CharSequence)) {
+                throw new IllegalArgumentException(
+                        "buildRetry: " + option + " #" + (out.size() + 1) + " must be a string");
+            }
+            // A GString element is stored as a plain string.
+            out.add(item == null ? null : item.toString());
+        }
+        return out;
+    }
+
     /** NAME=value lines to an ordered map; throws on a line without a name. */
     public static Map<String, String> overrides(String text) {
         Map<String, String> out = new LinkedHashMap<>();

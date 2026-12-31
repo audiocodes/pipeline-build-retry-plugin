@@ -19,8 +19,8 @@
   <f:entry title="Timeout for the regular expression (ms)" field="regexpTimeoutMs">
     <f:textbox/>
   </f:entry>
-  <f:entry title="Never retry if any of these is found in the log" field="neverRetryPatternsText">
-    <f:textarea/>
+  <f:entry title="Never retry if any of these is found in the log" field="neverRetryPatterns">
+    <f:textarea value="${instance.neverRetryPatternsText}"/>
   </f:entry>
   <f:entry title="Rerun aborted builds" field="rerunIfAborted">
     <f:select default="never"/>
@@ -29,11 +29,11 @@
     <f:checkbox title="Rerun on agent loss, even when the regular expression is not found"/>
   </f:entry>
   <f:advanced>
-    <f:entry title="Agent-loss patterns" field="agentLossPatternsText">
-      <f:textarea/>
+    <f:entry title="Agent-loss patterns" field="agentLossPatterns">
+      <f:textarea value="${instance.agentLossPatternsText}"/>
     </f:entry>
-    <f:entry title="Extra agent-loss patterns" field="agentLossPatternsExtraText">
-      <f:textarea/>
+    <f:entry title="Extra agent-loss patterns" field="agentLossPatternsExtra">
+      <f:textarea value="${instance.agentLossPatternsExtraText}"/>
     </f:entry>
     <f:entry field="skipReplays">
       <f:checkbox title="Never rerun a Replay" default="true"/>
@@ -41,11 +41,11 @@
     <f:entry title="Gerrit Trigger cause on the retry" field="gerritCause">
       <f:select default="drop"/>
     </f:entry>
-    <f:entry title="Causes not to copy" field="dropCausesText">
-      <f:textarea/>
+    <f:entry title="Causes not to copy" field="dropCauses">
+      <f:textarea value="${instance.dropCausesText}"/>
     </f:entry>
-    <f:entry title="Parameter overrides" field="parameterOverridesText">
-      <f:textarea/>
+    <f:entry title="Parameter overrides" field="parameterOverrides">
+      <f:textarea value="${instance.parameterOverridesText}"/>
     </f:entry>
     <f:entry field="badge">
       <f:checkbox title="Show a badge on retried builds" default="true"/>

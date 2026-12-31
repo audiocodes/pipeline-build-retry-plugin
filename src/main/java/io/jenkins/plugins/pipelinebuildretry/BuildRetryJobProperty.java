@@ -187,12 +187,10 @@ public class BuildRetryJobProperty extends OptionalJobProperty<WorkflowJob> {
     }
 
     @DataBoundSetter
-    public void setAgentLossPatterns(List<String> agentLossPatterns) {
-        requireValidPatterns("agentLossPatterns", agentLossPatterns);
-        this.agentLossPatterns =
-                agentLossPatterns == null || agentLossPatterns.equals(RetryOptions.DEFAULT_AGENT_LOSS_PATTERNS)
-                        ? null
-                        : new ArrayList<>(agentLossPatterns);
+    public void setAgentLossPatterns(Object agentLossPatterns) {
+        List<String> patterns = FormText.strings("agentLossPatterns", agentLossPatterns);
+        requireValidPatterns("agentLossPatterns", patterns);
+        this.agentLossPatterns = RetryOptions.DEFAULT_AGENT_LOSS_PATTERNS.equals(patterns) ? null : patterns;
     }
 
     public List<String> getAgentLossPatternsExtra() {
@@ -200,10 +198,10 @@ public class BuildRetryJobProperty extends OptionalJobProperty<WorkflowJob> {
     }
 
     @DataBoundSetter
-    public void setAgentLossPatternsExtra(List<String> agentLossPatternsExtra) {
-        requireValidPatterns("agentLossPatternsExtra", agentLossPatternsExtra);
-        this.agentLossPatternsExtra =
-                agentLossPatternsExtra == null ? new ArrayList<>() : new ArrayList<>(agentLossPatternsExtra);
+    public void setAgentLossPatternsExtra(Object agentLossPatternsExtra) {
+        List<String> patterns = FormText.strings("agentLossPatternsExtra", agentLossPatternsExtra);
+        requireValidPatterns("agentLossPatternsExtra", patterns);
+        this.agentLossPatternsExtra = patterns == null ? new ArrayList<>() : patterns;
     }
 
     public List<String> getNeverRetryPatterns() {
@@ -212,13 +210,14 @@ public class BuildRetryJobProperty extends OptionalJobProperty<WorkflowJob> {
 
     /** Log patterns that stop every retry; at most 20, each named by its 1-based index. */
     @DataBoundSetter
-    public void setNeverRetryPatterns(List<String> neverRetryPatterns) {
-        requireValidPatterns("neverRetryPatterns", neverRetryPatterns);
-        if (neverRetryPatterns != null && neverRetryPatterns.size() > RetryOptions.MAX_NEVER_RETRY_PATTERNS) {
+    public void setNeverRetryPatterns(Object neverRetryPatterns) {
+        List<String> patterns = FormText.strings("neverRetryPatterns", neverRetryPatterns);
+        requireValidPatterns("neverRetryPatterns", patterns);
+        if (patterns != null && patterns.size() > RetryOptions.MAX_NEVER_RETRY_PATTERNS) {
             throw new IllegalArgumentException(
-                    "buildRetry: " + RetryOptions.tooManyNeverRetryPatterns(neverRetryPatterns.size()));
+                    "buildRetry: " + RetryOptions.tooManyNeverRetryPatterns(patterns.size()));
         }
-        this.neverRetryPatterns = neverRetryPatterns == null ? new ArrayList<>() : new ArrayList<>(neverRetryPatterns);
+        this.neverRetryPatterns = patterns == null ? new ArrayList<>() : patterns;
     }
 
     public boolean isSkipReplays() {
@@ -244,8 +243,9 @@ public class BuildRetryJobProperty extends OptionalJobProperty<WorkflowJob> {
     }
 
     @DataBoundSetter
-    public void setDropCauses(List<String> dropCauses) {
-        this.dropCauses = dropCauses == null ? new ArrayList<>() : new ArrayList<>(dropCauses);
+    public void setDropCauses(Object dropCauses) {
+        List<String> causes = FormText.strings("dropCauses", dropCauses);
+        this.dropCauses = causes == null ? new ArrayList<>() : causes;
     }
 
     public Map<String, String> getParameterOverrides() {
@@ -254,20 +254,25 @@ public class BuildRetryJobProperty extends OptionalJobProperty<WorkflowJob> {
 
     /** Parameter name to value on the retry only; values may be strings, numbers or booleans. */
     @DataBoundSetter
-    public void setParameterOverrides(Map<String, Object> parameterOverrides) {
+    public void setParameterOverrides(Object parameterOverrides) {
         LinkedHashMap<String, String> out = new LinkedHashMap<>();
-        if (parameterOverrides != null) {
-            for (Map.Entry<String, Object> e : parameterOverrides.entrySet()) {
+        if (parameterOverrides instanceof String text) {
+            out.putAll(FormText.overrides(text));
+        } else if (parameterOverrides instanceof Map<?, ?> map) {
+            for (Map.Entry<?, ?> e : map.entrySet()) {
+                String name = e.getKey() == null ? "" : e.getKey().toString();
                 Object v = e.getValue();
                 if (!(v instanceof CharSequence || v instanceof Number || v instanceof Boolean)) {
                     throw new IllegalArgumentException(
-                            "buildRetry: parameterOverrides." + e.getKey() + " must be a string, number or boolean");
+                            "buildRetry: parameterOverrides." + name + " must be a string, number or boolean");
                 }
-                if (e.getKey() == null || e.getKey().isBlank()) {
+                if (name.isBlank()) {
                     throw new IllegalArgumentException("buildRetry: parameterOverrides has a blank parameter name");
                 }
-                out.put(e.getKey(), String.valueOf(v));
+                out.put(name, String.valueOf(v));
             }
+        } else if (parameterOverrides != null) {
+            throw new IllegalArgumentException("buildRetry: parameterOverrides must be a map");
         }
         this.parameterOverrides = out;
     }
@@ -405,34 +410,18 @@ public class BuildRetryJobProperty extends OptionalJobProperty<WorkflowJob> {
         @Override
         public BuildRetryJobProperty newInstance(StaplerRequest2 req, @NonNull JSONObject formData)
                 throws Descriptor.FormException {
-            JSONObject f = JSONObject.fromObject(formData);
-            Object patterns = f.remove("agentLossPatternsText");
-            Object extra = f.remove("agentLossPatternsExtraText");
-            Object never = f.remove("neverRetryPatternsText");
-            Object drop = f.remove("dropCausesText");
-            Object overrides = f.remove("parameterOverridesText");
             try {
-                BuildRetryJobProperty p = (BuildRetryJobProperty) super.newInstance(req, f);
-                if (p != null) {
-                    if (patterns != null) {
-                        p.setAgentLossPatterns(FormText.lines(String.valueOf(patterns)));
-                    }
-                    if (extra != null) {
-                        p.setAgentLossPatternsExtra(FormText.lines(String.valueOf(extra)));
-                    }
-                    if (never != null) {
-                        p.setNeverRetryPatterns(FormText.lines(String.valueOf(never)));
-                    }
-                    if (drop != null) {
-                        p.setDropCauses(FormText.lines(String.valueOf(drop)));
-                    }
-                    if (overrides != null) {
-                        p.setParameterOverrides(new LinkedHashMap<>(FormText.overrides(String.valueOf(overrides))));
-                    }
+                return (BuildRetryJobProperty) super.newInstance(req, formData);
+            } catch (LinkageError e) {
+                // Core's message holds the submitted form, so a pattern in it would reach the page and the log.
+                Throwable root = e;
+                while (root.getCause() != null) {
+                    root = root.getCause();
                 }
-                return p;
-            } catch (IllegalArgumentException e) {
-                throw new Descriptor.FormException(e.getMessage(), "buildRetry");
+                String why = root instanceof IllegalArgumentException
+                        ? root.getMessage()
+                        : "buildRetry: " + root.getClass().getSimpleName();
+                throw new Descriptor.FormException(why, "buildRetry");
             }
         }
 
@@ -489,22 +478,21 @@ public class BuildRetryJobProperty extends OptionalJobProperty<WorkflowJob> {
         }
 
         @POST
-        public FormValidation doCheckAgentLossPatternsText(@AncestorInPath Item item, @QueryParameter String value) {
+        public FormValidation doCheckAgentLossPatterns(@AncestorInPath Item item, @QueryParameter String value) {
             return FormText.canConfigure(item)
                     ? FormText.checkPatterns(FormText.lines(value), true)
                     : FormValidation.ok();
         }
 
         @POST
-        public FormValidation doCheckAgentLossPatternsExtraText(
-                @AncestorInPath Item item, @QueryParameter String value) {
+        public FormValidation doCheckAgentLossPatternsExtra(@AncestorInPath Item item, @QueryParameter String value) {
             return FormText.canConfigure(item)
                     ? FormText.checkPatterns(FormText.lines(value), true)
                     : FormValidation.ok();
         }
 
         @POST
-        public FormValidation doCheckNeverRetryPatternsText(@AncestorInPath Item item, @QueryParameter String value) {
+        public FormValidation doCheckNeverRetryPatterns(@AncestorInPath Item item, @QueryParameter String value) {
             if (!FormText.canConfigure(item)) {
                 return FormValidation.ok();
             }
@@ -516,7 +504,7 @@ public class BuildRetryJobProperty extends OptionalJobProperty<WorkflowJob> {
         }
 
         @POST
-        public FormValidation doCheckParameterOverridesText(@AncestorInPath Item item, @QueryParameter String value) {
+        public FormValidation doCheckParameterOverrides(@AncestorInPath Item item, @QueryParameter String value) {
             if (!FormText.canConfigure(item)) {
                 return FormValidation.ok();
             }

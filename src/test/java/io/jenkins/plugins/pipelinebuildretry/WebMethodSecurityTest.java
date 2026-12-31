@@ -52,17 +52,17 @@ class WebMethodSecurityTest {
             new Call(BuildRetryJobProperty.class, "checkMaxSchedule", "x", "Enter a whole number"),
             new Call(BuildRetryJobProperty.class, "checkRegexpForRerun", "tok3n-(", "not a valid regular expression"),
             new Call(BuildRetryJobProperty.class, "checkRegexpTimeoutMs", "0", "Must be at least 1 ms"),
-            new Call(BuildRetryJobProperty.class, "checkAgentLossPatternsText", "tok3n-(", "not a valid"),
-            new Call(BuildRetryJobProperty.class, "checkAgentLossPatternsExtraText", "tok3n-(", "not a valid"),
-            new Call(BuildRetryJobProperty.class, "checkNeverRetryPatternsText", "tok3n-(", "not a valid"),
-            new Call(BuildRetryJobProperty.class, "checkParameterOverridesText", "tok3n", "NAME=value"),
+            new Call(BuildRetryJobProperty.class, "checkAgentLossPatterns", "tok3n-(", "not a valid"),
+            new Call(BuildRetryJobProperty.class, "checkAgentLossPatternsExtra", "tok3n-(", "not a valid"),
+            new Call(BuildRetryJobProperty.class, "checkNeverRetryPatterns", "tok3n-(", "not a valid"),
+            new Call(BuildRetryJobProperty.class, "checkParameterOverrides", "tok3n", "NAME=value"),
             new Call(BuildRetryJobProperty.class, "fillRerunIfAbortedItems", null, "infraOrTimeout"),
             new Call(BuildRetryJobProperty.class, "fillRegexpScopeItems", null, "failedStages"),
             new Call(BuildRetryJobProperty.class, "fillGerritCauseItems", null, "keep"),
             new Call(FixedDelay.class, "checkDelay", "-1", "Must be 0 or more"),
             new Call(ProgressiveDelay.class, "checkIncrement", "-1", "Must be 0 or more"),
             new Call(ProgressiveDelay.class, "checkMax", "-1", "Must be 0 or more"),
-            new Call(ListDelay.class, "checkSecondsText", "x", "not a whole number"));
+            new Call(ListDelay.class, "checkSeconds", "x", "not a whole number"));
 
     private JenkinsRule j;
     private WorkflowJob job;
